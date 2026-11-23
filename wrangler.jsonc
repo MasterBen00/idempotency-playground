@@ -31,8 +31,8 @@
       "namespace_id": "4303",
       "simple": { "limit": 120, "period": 60 }
     }
-  ]
+  ],
 
-  // Custom domain (uncomment after the first deploy, or add it in the dashboard):
-  // "routes": [{ "pattern": "idempotency.baniamin.com", "custom_domain": true }]
+  // Custom domain on baniamin.com (Cloudflare creates the DNS record on deploy).
+  "routes": [{ "pattern": "idempotency.baniamin.com", "custom_domain": true }]
 }
