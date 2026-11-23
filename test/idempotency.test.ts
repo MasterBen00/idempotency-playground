@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   IdempotencyManager,
+  LockLostError,
   MemoryStore,
   canonicalJson,
   fingerprint,
@@ -31,7 +32,7 @@ const ok = { status: 201, body: { id: 'ch_1', amount: 5000 } }
 describe('IdempotencyManager', () => {
   it('lets a new key proceed and locks it as in_flight', () => {
     const { mgr, store } = setup()
-    expect(mgr.begin('k1', fp50)).toEqual({ kind: 'proceed' })
+    expect(mgr.begin('k1', fp50).kind).toBe('proceed')
     expect(store.get('k1')?.status).toBe('in_flight')
   })
 
@@ -77,7 +78,7 @@ describe('IdempotencyManager', () => {
     const { mgr } = setup()
     mgr.begin('k1', fp50)
     mgr.release('k1')
-    expect(mgr.begin('k1', fp50)).toEqual({ kind: 'proceed' })
+    expect(mgr.begin('k1', fp50).kind).toBe('proceed')
   })
 
   it('release() never drops a completed key', () => {
@@ -95,6 +96,28 @@ describe('IdempotencyManager', () => {
     expect(mgr.begin('k1', fp50).kind).toBe('conflict')
     advance(1)
     expect(mgr.begin('k1', fp50).kind).toBe('proceed')
+  })
+
+  it('fences a request whose lock was taken over: it cannot commit or release the new lock', () => {
+    const { mgr, advance } = setup()
+    const first = mgr.begin('k1', fp50)
+    if (first.kind !== 'proceed') throw new Error('expected proceed')
+    advance(TTL) // e.g. the session clock is fast-forwarded while the first request is still running
+    const second = mgr.begin('k1', fp50)
+    if (second.kind !== 'proceed') throw new Error('expected proceed')
+    expect(() => mgr.complete('k1', ok, first.lockedAt)).toThrow(LockLostError)
+    mgr.release('k1', first.lockedAt)
+    expect(mgr.begin('k1', fp50).kind).toBe('conflict') // second still holds the lock
+    mgr.complete('k1', ok, second.lockedAt)
+    expect(mgr.begin('k1', fp50).kind).toBe('replay')
+  })
+
+  it('complete() with a token throws LockLostError if the record vanished', () => {
+    const { mgr, store } = setup()
+    const r = mgr.begin('k1', fp50)
+    if (r.kind !== 'proceed') throw new Error('expected proceed')
+    store.delete('k1')
+    expect(() => mgr.complete('k1', ok, r.lockedAt)).toThrow(LockLostError)
   })
 
   it('expires keys after the TTL: same key then executes again', () => {

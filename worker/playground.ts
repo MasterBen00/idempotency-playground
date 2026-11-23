@@ -14,6 +14,7 @@ import {
 } from '../shared/api'
 import {
   IdempotencyManager,
+  LockLostError,
   fingerprint,
   shortHash,
   type IdempotencyRecord,
@@ -165,9 +166,12 @@ export class PlaygroundSession extends DurableObject<Env> {
     this.touch()
     const { key, amount, fault } = input
     const fp = fingerprint('POST', '/v1/charges', { amount, currency: 'usd' })
+    /** Fencing token for our lock on `key` (see IdempotencyManager). */
+    let lock: number | undefined
 
     if (key) {
       const begun = this.idem.begin(key, fp)
+      if (begun.kind === 'proceed') lock = begun.lockedAt
       if (begun.kind === 'replay') {
         return { status: begun.response.status, body: begun.response.body as Charge | ApiErrorBody, replayed: true }
       }
@@ -197,7 +201,7 @@ export class PlaygroundSession extends DurableObject<Env> {
 
     if (fault === 'error-before-commit') {
       // Nothing was written, so the key is released and a retry is safe to execute for real.
-      if (key) this.idem.release(key)
+      if (key) this.idem.release(key, lock)
       return {
         status: 500,
         replayed: false,
@@ -240,11 +244,23 @@ export class PlaygroundSession extends DurableObject<Env> {
           this.setMeta('balance', String(balance - amount))
           res = { status: 201, body: charge }
         }
-        if (key) this.idem.complete(key, res)
+        // Throws LockLostError (rolling back the INSERT) if a retry took the key over meanwhile.
+        if (key) this.idem.complete(key, res, lock)
         return { ...res, replayed: false }
       })
     } catch (err) {
-      if (key) this.idem.release(key)
+      if (key) this.idem.release(key, lock)
+      if (err instanceof LockLostError) {
+        return {
+          status: 409,
+          replayed: false,
+          body: apiError(
+            'idempotency_error',
+            'idempotency_lock_lost',
+            'The lock on this Idempotency-Key expired before this request committed, so it was rolled back. Nothing was charged; retry to get the stored result.',
+          ),
+        }
+      }
       throw err
     } finally {
       this.inFlight--

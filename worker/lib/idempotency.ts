@@ -10,6 +10,10 @@
  *   complete() store the final response next to the fingerprint (same transaction as the side effect)
  *   release()  the request failed *before* committing anything: drop the lock so a retry can run
  *
+ * `proceed` hands back the lock's `lockedAt` as a fencing token. If the lock was taken over while
+ * the request ran (lock timeout or key expiry), complete() throws LockLostError so the caller rolls
+ * back its side effect instead of committing a second charge next to the new lock holder's.
+ *
  * No I/O here, so it is unit-tested without the Workers runtime. The Durable Object backs it
  * with SQLite; the tests back it with a Map.
  */
@@ -40,7 +44,7 @@ export interface IdempotencyStore {
 }
 
 export type BeginResult =
-  | { kind: 'proceed' }
+  | { kind: 'proceed'; lockedAt: number }
   | { kind: 'replay'; response: StoredResponse }
   | { kind: 'mismatch' }
   | { kind: 'conflict' }
@@ -49,6 +53,14 @@ export interface IdempotencyOptions {
   ttlMs: number
   lockTimeoutMs: number
   now: () => number
+}
+
+/** Thrown by complete() when another request has taken over this key's lock. */
+export class LockLostError extends Error {
+  constructor(key: string) {
+    super(`lost the in-flight lock on idempotency key ${key}`)
+    this.name = 'LockLostError'
+  }
 }
 
 export class IdempotencyManager {
@@ -81,7 +93,7 @@ export class IdempotencyManager {
         lockedAt: now,
         response: null,
       })
-      return { kind: 'proceed' }
+      return { kind: 'proceed', lockedAt: now }
     }
 
     // Parameters are checked first: a different body is a client bug whether or not
@@ -91,15 +103,21 @@ export class IdempotencyManager {
     return { kind: 'replay', response: rec.response }
   }
 
-  complete(key: string, response: StoredResponse): void {
+  /** `lockedAt` is the token from begin(); when given, the lock must still be ours. */
+  complete(key: string, response: StoredResponse, lockedAt?: number): void {
     const rec = this.store.get(key)
-    if (!rec) throw new Error(`complete() without begin() for key ${key}`)
+    if (!rec) {
+      if (lockedAt !== undefined) throw new LockLostError(key)
+      throw new Error(`complete() without begin() for key ${key}`)
+    }
+    if (lockedAt !== undefined && (rec.status !== 'in_flight' || rec.lockedAt !== lockedAt)) throw new LockLostError(key)
     this.store.put({ ...rec, status: 'completed', response })
   }
 
-  release(key: string): void {
+  /** Drops an in-flight lock. With `lockedAt`, only if it is still the caller's lock. */
+  release(key: string, lockedAt?: number): void {
     const rec = this.store.get(key)
-    if (rec && rec.status === 'in_flight') this.store.delete(key)
+    if (rec && rec.status === 'in_flight' && (lockedAt === undefined || rec.lockedAt === lockedAt)) this.store.delete(key)
   }
 
   purgeExpired(): number {
