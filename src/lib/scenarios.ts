@@ -11,6 +11,8 @@ export interface Scenario {
   config?: Omit<ClientConfig, 'sendKey'>
   /** Webhook scenarios run twice: naive consumer, then deduping consumer. */
   webhook?: WebhookMode
+  /** Local simulation of a crash between an external shipment and the local database write. */
+  shippingCrash?: true
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -49,5 +51,13 @@ export const SCENARIOS: Scenario[] = [
       'Your 200 to the provider got lost, so it delivers payment.succeeded again. Same event, second delivery. The naive handler ships the order twice.',
     fix: 'Webhooks are at-least-once. Record each processed event id (in the same transaction as the side effect) and acknowledge repeats without acting.',
     webhook: 'duplicate',
+  },
+  {
+    id: 'shipping-crash',
+    title: 'The shipping crash',
+    tag: 'external side effect',
+    story: 'The shipping service creates a shipment, but the worker crashes before saving the event ID. The retry sends a second shipment.',
+    fix: 'Commit the event ID and an outbox command together. Retry that command with the same shipment key, so the shipping service can return the original result.',
+    shippingCrash: true,
   },
 ]

@@ -155,10 +155,10 @@ export async function runPayment(
           }
         } else {
           const code = 'error' in body ? body.error.code : 'error'
-          if (status === 409) emit({ from: 1, to: 2, tone: 'warn', label: 'key is in flight → reject', detail: 'the first request still holds the lock' })
+          if (code === 'idempotency_key_in_use') emit({ from: 1, to: 2, tone: 'warn', label: 'key is in flight → reject', detail: 'the first request still holds the lock' })
           if (status === 500) emit({ from: 1, to: 2, tone: 'warn', label: 'crash before commit → rollback', detail: key ? 'nothing written, key released' : 'nothing written' })
           emit({ from: 1, to: 0, tone: status === 409 || status === 500 ? 'warn' : 'danger', dashed: true, label: `${status} ${code}`, detail: tag })
-          retryable = isRetryable({ status })
+          retryable = isRetryable({ status, code })
         }
       }
 

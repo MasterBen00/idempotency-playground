@@ -11,9 +11,11 @@ import { advanceClock, getState, resetSession } from '../lib/api'
 import { money } from '../lib/format'
 import { DEFAULT_CONFIG, runPayment, runWebhook, type ClientConfig, type RunView } from '../lib/runner'
 import type { Scenario } from '../lib/scenarios'
+import { simulateShippingCrash } from '../lib/shipping'
 
 const PAY_LANES: RunView['lanes'] = ['Client', 'API', 'Ledger']
 const WEBHOOK_LANES: RunView['lanes'] = ['Provider', 'Consumer', 'Orders DB']
+const SHIPPING_LANES: RunView['lanes'] = ['Order worker', 'Orders DB', 'Shipping service']
 
 const cfg = ref<ClientConfig>({ ...DEFAULT_CONFIG })
 const state = ref<SessionState | null>(null)
@@ -75,6 +77,19 @@ const runScenario = (s: Scenario) =>
         const v = addView(sendKey ? 'Run 2 · with Idempotency-Key' : 'Run 1 · without Idempotency-Key', PAY_LANES)
         await runPayment({ ...cfg.value }, v, onState)
         if (!sendKey) await sleep(700)
+      }
+    } else if (s.shippingCrash) {
+      for (const mode of ['naive', 'outbox'] as const) {
+        const guarded = mode === 'outbox'
+        const view = addView(guarded ? 'Run 2 · outbox and stable shipment key' : 'Run 1 · naive shipment', SHIPPING_LANES)
+        const run = simulateShippingCrash(mode)
+        view.events = run.events
+        view.result = {
+          tone: guarded ? 'good' : 'bad',
+          headline: `${run.shipments} shipment${run.shipments === 1 ? '' : 's'} created`,
+          sub: guarded ? 'The retry returned the original shipment.' : 'The same order shipped twice.',
+        }
+        view.running = false
       }
     } else if (s.webhook) {
       whMode.value = s.webhook

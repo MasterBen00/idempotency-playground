@@ -59,9 +59,12 @@ describe('client retry policy', () => {
     expect(backoffDelay(2, { ...opts, jitter: true }, () => 0)).toBe(400)
     expect(backoffDelay(2, { ...opts, jitter: true }, () => 0.999999)).toBe(800)
   })
-  it('retries timeouts, 409, 429 and 5xx but not other 4xx', () => {
+  it('retries temporary errors without restarting a payment after a session reset', () => {
     expect(isRetryable({ timedOut: true })).toBe(true)
-    expect([409, 429, 500, 503].every((status) => isRetryable({ status }))).toBe(true)
-    expect([400, 402, 422].some((status) => isRetryable({ status }))).toBe(false)
+    expect([429, 500, 503].every((status) => isRetryable({ status }))).toBe(true)
+    expect(isRetryable({ status: 409, code: 'idempotency_key_in_use' })).toBe(true)
+    expect(isRetryable({ status: 409, code: 'idempotency_lock_lost' })).toBe(true)
+    expect(isRetryable({ status: 409, code: 'session_reset' })).toBe(false)
+    expect([400, 402, 409, 422].some((status) => isRetryable({ status }))).toBe(false)
   })
 })

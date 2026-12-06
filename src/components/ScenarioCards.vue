@@ -12,9 +12,9 @@ defineEmits<{ run: [scenario: Scenario] }>()
         <p class="eyebrow">Guided scenarios</p>
         <h2 id="sc-h" class="font-display mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Break it, then fix it</h2>
       </div>
-      <p class="max-w-md text-sm text-muted">Each one runs twice against the real API: first without the fix, then with it.</p>
+      <p class="max-w-md text-sm text-muted">Compare each failure with its fix. The shipping crash runs as a local simulation.</p>
     </div>
-    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <article
         v-for="(s, i) in SCENARIOS"
         :key="s.id"

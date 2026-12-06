@@ -13,9 +13,10 @@ export function backoffDelay(
   return Math.round(exp / 2 + random() * (exp / 2))
 }
 
-/** Which outcomes a well-behaved client retries. 4xx (other than 409/429) are the caller's fault. */
-export function isRetryable(outcome: { status?: number; timedOut?: boolean; networkError?: boolean }): boolean {
+/** Retry transient HTTP failures and conflicts where the same payment can still complete. */
+export function isRetryable(outcome: { status?: number; code?: string; timedOut?: boolean; networkError?: boolean }): boolean {
   if (outcome.timedOut || outcome.networkError) return true
   const s = outcome.status ?? 0
-  return s === 409 || s === 429 || s >= 500
+  if (s === 409) return outcome.code === 'idempotency_key_in_use' || outcome.code === 'idempotency_lock_lost'
+  return s === 429 || s >= 500
 }
