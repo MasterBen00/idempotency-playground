@@ -154,6 +154,12 @@ const emptyView: RunView = { id: 'empty', title: 'Sequence', lanes: PAY_LANES, e
         <div v-if="active" class="card rise p-5 sm:p-6">
           <p class="eyebrow">Scenario · {{ active.title }}</p>
           <p class="mt-2 text-sm leading-relaxed">{{ active.story }}</p>
+          <div v-if="runs.length === 2 && runs.every(run => run.result)" aria-live="polite" class="mt-4 grid gap-3 sm:grid-cols-2">
+            <div v-for="run in runs" :key="run.id" class="rounded-xl border border-line p-3">
+              <p class="text-xs text-muted">{{ run.title }}</p>
+              <p class="mt-1 font-display text-lg font-bold">{{ run.result?.headline }}</p>
+            </div>
+          </div>
           <p class="mt-3 rounded-2xl border border-ok/30 bg-ok/5 p-3 text-sm leading-relaxed">
             <span class="font-semibold text-ok">The fix: </span>{{ active.fix }}
           </p>

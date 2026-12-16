@@ -9,7 +9,7 @@ import ThemeToggle from './components/ThemeToggle.vue'
     <header class="flex items-center justify-between gap-3 py-5 sm:py-7">
       <RouterLink to="/" class="group flex min-w-0 items-center gap-2.5" aria-label="Idempotency Playground home">
         <LogoMark class="size-9 shrink-0 transition-transform duration-300 group-hover:-rotate-6" />
-        <span class="truncate font-display text-[1.2rem] font-bold tracking-tight sm:text-[1.35rem]">Idempotency Playground</span>
+        <span class="font-display text-base leading-tight min-[380px]:text-[1.2rem] font-bold tracking-tight sm:text-[1.35rem]">Idempotency Playground</span>
         <span class="chip ml-1 hidden md:inline-flex">fake money · real server</span>
       </RouterLink>
       <ThemeToggle />
