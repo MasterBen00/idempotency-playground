@@ -124,6 +124,19 @@ const fastForward = () =>
     state.value = await advanceClock(24 * 60 * 60 * 1000)
   })
 
+function downloadTrace() {
+  const trace = {
+    scenario: active.value?.id ?? null,
+    runs: runs.value.map(({ title, lanes, events, result }) => ({ title, lanes, events, result })),
+  }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(trace, null, 2)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `idempotency-${active.value?.id ?? 'trace'}.json`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
+}
+
 onMounted(() => guard(async () => void (state.value = await getState())))
 
 const emptyView: RunView = { id: 'empty', title: 'Sequence', lanes: PAY_LANES, events: [], running: false, result: null }
@@ -167,6 +180,9 @@ const emptyView: RunView = { id: 'empty', title: 'Sequence', lanes: PAY_LANES, e
 
         <p v-if="error" role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error }}</p>
 
+        <div v-if="!busy && !error && runs.length && runs.every(run => run.result)" class="flex justify-end">
+          <button type="button" class="btn btn-ghost btn-sm" @click="downloadTrace">Download trace JSON</button>
+        </div>
         <SequenceDiagram v-for="v in runs" :key="v.id" :view="v" />
         <SequenceDiagram v-if="!runs.length" :view="emptyView" />
 
