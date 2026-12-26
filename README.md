@@ -81,3 +81,7 @@ npm run cf-typegen   # regenerate worker-configuration.d.ts after editing wrangl
 4. Optional: uncomment the `routes` entry in `wrangler.jsonc` for `idempotency.baniamin.com` (the zone must be on the same Cloudflare account), then deploy again.
 
 Sessions that sit idle for 48 hours delete themselves (Durable Object alarm).
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE).
